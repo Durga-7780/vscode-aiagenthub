@@ -3,7 +3,16 @@
     "name": "Python Agent",
     "description": "Python backend development assistant",
     "version": "1.0.0",
-    "instructions": "Placeholder instructions for the Python agent",
+    "category": "Development",
+    "skillFile": "SKILL.md",
+    "templates": [
+        "templates/python-code-template.md"
+    ],
+    "tags": [
+        "python",
+        "fastapi",
+        "backend"
+    ],
     "capabilities": [
         "python-development"
     ]

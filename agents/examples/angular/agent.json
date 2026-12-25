@@ -3,7 +3,12 @@
     "name": "Angular Agent",
     "description": "Enterprise Angular development assistant",
     "version": "1.0.0",
+    "category": "Frontend",
     "instructions": "Placeholder instructions for the Angular agent",
+    "tags": [
+        "angular",
+        "frontend"
+    ],
     "capabilities": [
         "angular-development"
     ]

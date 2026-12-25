@@ -1,8 +1,9 @@
 {
   "name": "ai-agent-hub",
   "displayName": "AI Agent Hub",
-  "description": "Cross-IDE AI Agent Hub that manages reusable coding agents",
+  "description": "Cross-IDE AI Agent Hub that manages and runs reusable coding agents across VS Code, Cursor, and Google Antigravity",
   "version": "0.0.1",
+  "publisher": "ai-agent-hub",
   "engines": {
     "vscode": "^1.93.0"
   },
@@ -16,7 +17,9 @@
     "onCommand:aiAgentHub.refreshAgents",
     "onCommand:aiAgentHub.selectAgent",
     "onCommand:aiAgentHub.showIntegrations",
-    "onCommand:aiAgentHub.reloadConfiguration"
+    "onCommand:aiAgentHub.reloadConfiguration",
+    "onCommand:aiAgentHub.changeRepository",
+    "onCommand:aiAgentHub.exportAgent"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -38,8 +41,16 @@
         "title": "AI Agent Hub: Refresh Agents"
       },
       {
+        "command": "aiAgentHub.changeRepository",
+        "title": "AI Agent Hub: Change GitHub Repository"
+      },
+      {
         "command": "aiAgentHub.selectAgent",
         "title": "AI Agent Hub: Select Agent"
+      },
+      {
+        "command": "aiAgentHub.exportAgent",
+        "title": "AI Agent Hub: Export Agent Files to Workspace"
       },
       {
         "command": "aiAgentHub.showIntegrations",
@@ -73,16 +84,23 @@
         "aiAgentHub.agentsPath": {
           "type": "string",
           "default": "",
-          "description": "Custom path to load agents from. If empty, the bundled agents are used."
+          "description": "Custom path to load local agents from. If empty, the bundled agents are used."
         },
         "aiAgentHub.githubSource": {
           "type": "string",
-<<<<<<< HEAD
-          "default": "https://raw.githubusercontent.com/example/agents/main/agents.json",
-=======
-          "default": "https://raw.githubusercontent.com/Durga-7780/vscode-aiagenthub/master/agents.json",
->>>>>>> origin/ui-changes
-          "description": "URL to the GitHub JSON endpoint or repository containing agent definitions."
+          "default": "",
+          "description": "Public GitHub repository URL or direct raw agents.json URL containing shared agent definitions."
+        },
+        "aiAgentHub.selectedProvider": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "copilot",
+            "codex",
+            "claude"
+          ],
+          "description": "Preferred chat provider in VS Code when multiple providers are installed."
         },
         "aiAgentHub.defaultAgent": {
           "type": "string",
@@ -91,8 +109,8 @@
         },
         "aiAgentHub.defaultAdapter": {
           "type": "string",
-          "default": "vscode",
-          "description": "Default IDE adapter to use."
+          "default": "",
+          "description": "Optional override for IDE adapter ID (vscode, cursor, antigravity). Leave empty for automatic runtime detection."
         },
         "aiAgentHub.enableTelemetry": {
           "type": "boolean",
@@ -119,8 +137,5 @@
     "@vscode/vsce": "^4.0.0",
     "eslint": "^8.49.0",
     "typescript": "^5.2.2"
-  },
-  "dependencies": {
-    "@vscode/chat-extension-utils": "^0.0.0-alpha.5"
   }
 }

@@ -11,6 +11,17 @@ class AgentRegistry {
         this.agents.set(agent.id, agent);
         this.eventBus.emit('agentRegistered', agent.id);
     }
+    replaceAll(agents) {
+        const prevIds = Array.from(this.agents.keys());
+        this.agents.clear();
+        for (const id of prevIds) {
+            this.eventBus.emit('agentRemoved', id);
+        }
+        for (const agent of agents) {
+            this.agents.set(agent.id, agent);
+            this.eventBus.emit('agentRegistered', agent.id);
+        }
+    }
     unregister(id) {
         if (this.agents.has(id)) {
             this.agents.delete(id);

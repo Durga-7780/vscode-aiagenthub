@@ -1,48 +1,24 @@
-<<<<<<< HEAD
 .vscode/**
 .git/**
 .gitignore
+.github/**
+ai-agent-prompts/**
 
-src/**
+src/**/*.ts
+src/adapters/**
+src/core/**
+src/services/**
+src/ui/*.ts
 tests/**
 test/**
 coverage/**
-
-*.ts
-!src/**/*.ts
-!src/ui/webview/*.html
-!src/ui/webview/*.css
-!src/ui/webview/*.js
 
 tsconfig.json
 .eslintrc*
 jest.config.*
 node_modules/**
 *.map
-
+*.vsix
 *.log
-=======
-.vscode/**
-.git/**
-.gitignore
-
-src/**
-tests/**
-test/**
-coverage/**
-
-*.ts
-!src/**/*.ts
-!src/ui/webview/*.html
-!src/ui/webview/*.css
-!src/ui/webview/*.js
-
-tsconfig.json
-.eslintrc*
-jest.config.*
-node_modules/**
-*.map
-
-*.log
->>>>>>> origin/ui-changes
+ts_out.txt
 .DS_Store

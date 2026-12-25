@@ -3,35 +3,68 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' vscode-webview-resource:; script-src 'unsafe-inline' vscode-webview-resource:; img-src data: vscode-webview-resource:;">
-    <title>AI Agent Hub - Agents</title>
-    <link rel="stylesheet" href="styles.css">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}} 'unsafe-inline'; script-src 'nonce-{{nonce}}'; img-src {{cspSource}} data:;">
+    <title>AI Agent Hub</title>
+    <link rel="stylesheet" href="{{styleUri}}">
 </head>
 <body>
-    <div class="categories-container">
+    <div class="dashboard-wrapper">
         <div class="dashboard-container">
-            <div class="header">
+            <header class="header">
                 <div class="header-text">
-                    <h1>Agents</h1>
-                    <p>Select agents and click Apply to add them to your workspace.</p>
+                    <div class="title-row">
+                        <h1>AI Agent Hub</h1>
+                        <span id="ideBadge" class="ide-badge" hidden></span>
+                    </div>
+                    <p class="subtitle">Run shared coding agents directly in your native IDE chat.</p>
                 </div>
-                <div class="header-actions">
-                    <button id="refreshBtn">↻ Refresh Agents</button>
-                </div>
-            </div>
 
-            <div id="contentArea">
-                <!-- Rendered lists go here -->
-            </div>
+                <div class="header-controls">
+                    <div id="providerControl" class="provider-control" hidden>
+                        <label for="providerSelect" class="control-label">Provider</label>
+                        <select id="providerSelect" aria-label="Select VS Code chat provider"></select>
+                        <button id="refreshProvidersBtn" class="btn-icon" type="button" title="Re-detect installed VS Code chat providers" aria-label="Refresh providers">&#8635;</button>
+                    </div>
+                    <div id="providerStatusBadge" class="ide-status-pill" hidden></div>
+                    <button id="refreshBtn" class="btn btn-primary" title="Refresh agents from a GitHub repository">
+                        &#8635; Refresh
+                    </button>
+                </div>
+            </header>
+
+            <section class="meta-bar" aria-label="Repository and refresh status">
+                <div class="meta-item">
+                    <span class="meta-label">Repository:</span>
+                    <button id="repoLinkBtn" class="repo-link" type="button" title="Click to change GitHub repository URL">
+                        Not configured (click Refresh to add)
+                    </button>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">Last refresh:</span>
+                    <span id="lastRefreshText" class="meta-value">Never</span>
+                </div>
+            </section>
+
+            <div id="noticeBanner" class="banner" role="status" aria-live="polite" hidden></div>
+            <div id="executionBanner" class="banner" role="status" aria-live="polite" hidden></div>
+
+            <main id="contentArea" class="content-area">
+                <!-- Rendered agent categories/cards -->
+            </main>
         </div>
     </div>
 
-    <div class="footer">
+    <footer class="footer">
         <div class="footer-inner">
-            <button id="applyBtn" disabled>Apply Selected</button>
+            <span id="selectionHint" class="footer-hint">Click Play on any card to run its full prompt without writing workspace files.</span>
+            <button id="exportBtn" class="btn btn-secondary" disabled>
+                Export Files to Workspace
+            </button>
         </div>
-    </div>
+    </footer>
 
-    <script src="app.js"></script>
+    <div id="toast" class="toast" role="alert" aria-live="assertive"></div>
+
+    <script nonce="{{nonce}}" src="{{scriptUri}}"></script>
 </body>
 </html>

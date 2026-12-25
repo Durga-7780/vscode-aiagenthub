@@ -19,28 +19,26 @@ export class AgentTreeProvider implements vscode.TreeDataProvider<vscode.TreeIte
     getChildren(element?: vscode.TreeItem): Thenable<vscode.TreeItem[]> {
         if (element) {
             return Promise.resolve([]);
-        } else {
-            const dashboardItem = new vscode.TreeItem("Open Agents Dashboard", vscode.TreeItemCollapsibleState.None);
-            dashboardItem.iconPath = new vscode.ThemeIcon("dashboard");
-            dashboardItem.command = {
-                command: 'aiAgentHub.open',
-                title: 'Open Dashboard'
-            };
-            
-            const agents = this.registry.getAll();
-            const agentItems = agents.map(a => new AgentItem(a));
-            return Promise.resolve([dashboardItem, ...agentItems]);
         }
+        const dashboardItem = new vscode.TreeItem('Open Agents Dashboard', vscode.TreeItemCollapsibleState.None);
+        dashboardItem.iconPath = new vscode.ThemeIcon('dashboard');
+        dashboardItem.command = {
+            command: 'aiAgentHub.open',
+            title: 'Open Dashboard'
+        };
+
+        const agents = this.registry.getAll();
+        const agentItems = agents.map(a => new AgentItem(a));
+        return Promise.resolve([dashboardItem, ...agentItems]);
     }
 }
 
 export class AgentItem extends vscode.TreeItem {
-    constructor(
-        public readonly agent: AgentDefinition
-    ) {
+    constructor(public readonly agent: AgentDefinition) {
         super(agent.name, vscode.TreeItemCollapsibleState.None);
-        this.tooltip = `${this.agent.name}-${this.agent.version}`;
-        this.description = this.agent.description;
+        this.tooltip = `${this.agent.name} (v${this.agent.version})\n${this.agent.description || ''}`.trim();
+        this.description = this.agent.category || this.agent.description;
+        this.iconPath = new vscode.ThemeIcon('play-circle');
         this.command = {
             command: 'aiAgentHub.selectAgent',
             title: 'Select Agent',

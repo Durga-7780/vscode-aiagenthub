@@ -3,7 +3,12 @@
     "name": "Code Review Agent",
     "description": "Review code quality",
     "version": "1.0.0",
+    "category": "Quality",
     "instructions": "Placeholder instructions for the code-review agent",
+    "tags": [
+        "review",
+        "quality"
+    ],
     "capabilities": [
         "code-review"
     ]

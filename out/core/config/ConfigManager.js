@@ -36,17 +36,38 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ConfigManager = void 0;
 const vscode = __importStar(require("vscode"));
 class ConfigManager {
+    static SECTION = 'aiAgentHub';
     static get agentsPath() {
-        return vscode.workspace.getConfiguration('aiAgentHub').get('agentsPath') || '';
+        return vscode.workspace.getConfiguration(this.SECTION).get('agentsPath') || '';
+    }
+    static get githubSource() {
+        return (vscode.workspace.getConfiguration(this.SECTION).get('githubSource') || '').trim();
+    }
+    static async setGithubSource(url) {
+        await vscode.workspace
+            .getConfiguration(this.SECTION)
+            .update('githubSource', url.trim(), vscode.ConfigurationTarget.Global);
+    }
+    static get selectedProvider() {
+        const value = (vscode.workspace.getConfiguration(this.SECTION).get('selectedProvider') || '').trim();
+        if (value === 'copilot' || value === 'codex' || value === 'claude') {
+            return value;
+        }
+        return '';
+    }
+    static async setSelectedProvider(providerId) {
+        await vscode.workspace
+            .getConfiguration(this.SECTION)
+            .update('selectedProvider', providerId, vscode.ConfigurationTarget.Global);
     }
     static get defaultAgent() {
-        return vscode.workspace.getConfiguration('aiAgentHub').get('defaultAgent') || '';
+        return vscode.workspace.getConfiguration(this.SECTION).get('defaultAgent') || '';
     }
     static get defaultAdapter() {
-        return vscode.workspace.getConfiguration('aiAgentHub').get('defaultAdapter') || 'vscode';
+        return (vscode.workspace.getConfiguration(this.SECTION).get('defaultAdapter') || '').trim();
     }
     static get enableTelemetry() {
-        return vscode.workspace.getConfiguration('aiAgentHub').get('enableTelemetry') || false;
+        return vscode.workspace.getConfiguration(this.SECTION).get('enableTelemetry') || false;
     }
 }
 exports.ConfigManager = ConfigManager;

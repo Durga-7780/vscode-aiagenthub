@@ -3,5 +3,14 @@
   "name": "React Agent",
   "description": "Build React applications from requirement documents",
   "version": "1.0.0",
-  "skillFile": "SKILL.md"
+  "category": "Frontend",
+  "skillFile": "SKILL.md",
+  "templates": [
+    "templates/react-template.md"
+  ],
+  "tags": [
+    "react",
+    "frontend",
+    "typescript"
+  ]
 }
