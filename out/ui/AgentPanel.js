@@ -49,12 +49,13 @@ class AgentPanel {
     githubAgentService;
     exportService;
     onAgentsUpdated;
+    storageService;
     static viewType = 'aiAgentHubDashboard';
     static currentPanel;
     _panel;
     _disposables = [];
     isRefreshing = false;
-    constructor(panel, _extensionUri, registry, ideDetection, agentService, cacheService, githubAgentService = new GitHubAgentService_1.GitHubAgentService(), exportService = new AgentExportService_1.AgentExportService(), onAgentsUpdated) {
+    constructor(panel, _extensionUri, registry, ideDetection, agentService, cacheService, githubAgentService = new GitHubAgentService_1.GitHubAgentService(), exportService = new AgentExportService_1.AgentExportService(), onAgentsUpdated, storageService) {
         this._extensionUri = _extensionUri;
         this.registry = registry;
         this.ideDetection = ideDetection;
@@ -63,6 +64,7 @@ class AgentPanel {
         this.githubAgentService = githubAgentService;
         this.exportService = exportService;
         this.onAgentsUpdated = onAgentsUpdated;
+        this.storageService = storageService;
         this._panel = panel;
         this._panel.webview.options = {
             enableScripts: true,
@@ -93,7 +95,7 @@ class AgentPanel {
             }
         }, null, this._disposables);
     }
-    static createOrShow(extensionUri, registry, ideDetection, agentService, cacheService, onAgentsUpdated) {
+    static createOrShow(extensionUri, registry, ideDetection, agentService, cacheService, onAgentsUpdated, storageService) {
         const column = vscode.window.activeTextEditor
             ? vscode.window.activeTextEditor.viewColumn
             : undefined;
@@ -107,7 +109,7 @@ class AgentPanel {
             retainContextWhenHidden: true,
             localResourceRoots: [extensionUri]
         });
-        AgentPanel.currentPanel = new AgentPanel(panel, extensionUri, registry, ideDetection, agentService, cacheService, new GitHubAgentService_1.GitHubAgentService(), new AgentExportService_1.AgentExportService(), onAgentsUpdated);
+        AgentPanel.currentPanel = new AgentPanel(panel, extensionUri, registry, ideDetection, agentService, cacheService, new GitHubAgentService_1.GitHubAgentService(), new AgentExportService_1.AgentExportService(), onAgentsUpdated, storageService);
         return AgentPanel.currentPanel;
     }
     static async refreshState() {
@@ -271,6 +273,11 @@ class AgentPanel {
                     ? `All discovered agents failed validation: ${result.skippedErrors.join('; ')}`
                     : `No valid agents were found at ${result.resolvedLocation}.`;
                 throw new Error(reason);
+            }
+            // Atomically sync downloaded files into `<EXTENSION_ROOT>/agents/` (never globalStorage fallback)
+            if (this.storageService) {
+                const syncResult = await this.storageService.syncFromFetchResult(result);
+                Logger_1.Logger.info('AgentPanel', `Extension root agents synced: ${syncResult.writtenFiles} file(s) at ${syncResult.managedRoot} (removedStale=${syncResult.removedStaleFiles})`);
             }
             await ConfigManager_1.ConfigManager.setGithubSource(result.sourceUrl);
             const savedCache = await this.cacheService.save(result.agents, result.sourceUrl, {

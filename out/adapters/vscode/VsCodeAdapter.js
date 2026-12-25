@@ -34,6 +34,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.VsCodeAdapter = void 0;
+const path = __importStar(require("path"));
 const vscode = __importStar(require("vscode"));
 const ChatProviderService_1 = require("../../services/ChatProviderService");
 const ClipboardFallbackService_1 = require("../../services/ClipboardFallbackService");
@@ -45,6 +46,7 @@ class VsCodeAdapter {
     displayName = 'Visual Studio Code';
     activeAgent = null;
     participant = null;
+    agentsDir = null;
     constructor(chatProviderService = new ChatProviderService_1.ChatProviderService(), clipboardFallback = new ClipboardFallbackService_1.ClipboardFallbackService()) {
         this.chatProviderService = chatProviderService;
         this.clipboardFallback = clipboardFallback;
@@ -57,7 +59,10 @@ class VsCodeAdapter {
         return !isCursor && !isAntigravity;
     }
     async activate(context) {
-        Logger_1.Logger.info('VsCodeAdapter', 'Activating...');
+        if (context) {
+            this.agentsDir = vscode.Uri.joinPath(context.extensionUri, 'agents').fsPath;
+        }
+        Logger_1.Logger.info('VsCodeAdapter', `Activating (agentsDir="${this.agentsDir || 'unknown'}")...`);
         if (typeof vscode.chat === 'undefined' || typeof vscode.chat.createChatParticipant !== 'function') {
             Logger_1.Logger.info('VsCodeAdapter', 'vscode.chat.createChatParticipant API is unavailable; skipping chat participant registration.');
             return;
@@ -85,8 +90,11 @@ class VsCodeAdapter {
                     }
                     targetModel = models[0];
                 }
+                const agentsDirNote = this.agentsDir
+                    ? `\nAI_AGENT_HUB_AGENTS_DIR: ${this.agentsDir}\nAGENT_HUB_AGENTS_DIR: ${this.agentsDir}\nMANIFEST_PATH: ${path.join(this.agentsDir, 'agents.json')}\nDo NOT ask the user for the extension directory or search Downloads.\n`
+                    : '';
                 const messages = [
-                    vscode.LanguageModelChatMessage.User(`You are an AI Agent operating under these instructions:\n\n${this.activeAgent.instructions}\n\nIMPORTANT: You are running inside a formal Tool Calling API. DO NOT output plain-text Copilot tool strings like 'to=functions.exec' or 'to=functions.exec_code'. You MUST strictly use the JSON-based LanguageModelChatTool provided in your context.`),
+                    vscode.LanguageModelChatMessage.User(`You are an AI Agent operating under these instructions:${agentsDirNote}\n\n${this.activeAgent.instructions}\n\nIMPORTANT: You are running inside a formal Tool Calling API. DO NOT output plain-text Copilot tool strings like 'to=functions.exec' or 'to=functions.exec_code'. You MUST strictly use the JSON-based LanguageModelChatTool provided in your context.`),
                     vscode.LanguageModelChatMessage.User(userPrompt)
                 ];
                 let isDone = false;

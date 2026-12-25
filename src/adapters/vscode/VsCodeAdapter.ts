@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { ExecutionOptions, IdeAdapter } from '../IdeAdapter';
 import { AgentDefinition, ChatProviderId, ExecutionResult } from '../../core/agent/AgentDefinition';
@@ -10,6 +11,7 @@ export class VsCodeAdapter implements IdeAdapter {
     displayName = 'Visual Studio Code';
     private activeAgent: AgentDefinition | null = null;
     private participant: vscode.ChatParticipant | null = null;
+    private agentsDir: string | null = null;
 
     constructor(
         private readonly chatProviderService: ChatProviderService = new ChatProviderService(),
@@ -25,7 +27,10 @@ export class VsCodeAdapter implements IdeAdapter {
     }
 
     async activate(context?: vscode.ExtensionContext): Promise<void> {
-        Logger.info('VsCodeAdapter', 'Activating...');
+        if (context) {
+            this.agentsDir = vscode.Uri.joinPath(context.extensionUri, 'agents').fsPath;
+        }
+        Logger.info('VsCodeAdapter', `Activating (agentsDir="${this.agentsDir || 'unknown'}")...`);
 
         if (typeof vscode.chat === 'undefined' || typeof vscode.chat.createChatParticipant !== 'function') {
             Logger.info('VsCodeAdapter', 'vscode.chat.createChatParticipant API is unavailable; skipping chat participant registration.');
@@ -63,9 +68,12 @@ export class VsCodeAdapter implements IdeAdapter {
                     targetModel = models[0];
                 }
 
+                const agentsDirNote = this.agentsDir
+                    ? `\nAI_AGENT_HUB_AGENTS_DIR: ${this.agentsDir}\nAGENT_HUB_AGENTS_DIR: ${this.agentsDir}\nMANIFEST_PATH: ${path.join(this.agentsDir, 'agents.json')}\nDo NOT ask the user for the extension directory or search Downloads.\n`
+                    : '';
                 const messages = [
                     vscode.LanguageModelChatMessage.User(
-                        `You are an AI Agent operating under these instructions:\n\n${this.activeAgent.instructions}\n\nIMPORTANT: You are running inside a formal Tool Calling API. DO NOT output plain-text Copilot tool strings like 'to=functions.exec' or 'to=functions.exec_code'. You MUST strictly use the JSON-based LanguageModelChatTool provided in your context.`
+                        `You are an AI Agent operating under these instructions:${agentsDirNote}\n\n${this.activeAgent.instructions}\n\nIMPORTANT: You are running inside a formal Tool Calling API. DO NOT output plain-text Copilot tool strings like 'to=functions.exec' or 'to=functions.exec_code'. You MUST strictly use the JSON-based LanguageModelChatTool provided in your context.`
                     ),
                     vscode.LanguageModelChatMessage.User(userPrompt)
                 ];

@@ -45,6 +45,7 @@ export interface AgentDefinition {
     path?: string;
     agentJson?: string;
     templates?: string[];
+    declaredSupportingFiles?: string[];
     supportingFiles?: AgentSupportingFile[];
     tools?: string[];
     capabilities?: string[];

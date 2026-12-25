@@ -1,6 +1,40 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AgentService = void 0;
+const vscode = __importStar(require("vscode"));
 const ConfigManager_1 = require("../core/config/ConfigManager");
 const PromptBuilder_1 = require("./PromptBuilder");
 const Logger_1 = require("./Logger");
@@ -8,12 +42,14 @@ class AgentService {
     registry;
     ideDetection;
     eventBus;
+    storageService;
     inFlightAgents = new Set();
     isAnyExecutionRunning = false;
-    constructor(registry, ideDetection, eventBus) {
+    constructor(registry, ideDetection, eventBus, storageService) {
         this.registry = registry;
         this.ideDetection = ideDetection;
         this.eventBus = eventBus;
+        this.storageService = storageService;
     }
     /**
      * Executes an agent by preparing its complete prompt and routing it to the
@@ -45,9 +81,9 @@ class AgentService {
         this.inFlightAgents.add(agentId);
         this.isAnyExecutionRunning = true;
         try {
-            onStatus?.('preparing', `Preparing prompt for "${agent.name}"...`);
+            onStatus?.('preparing', `Preparing prompt and resolving references for "${agent.name}"...`);
             this.eventBus.emit('agentSelected', agentId);
-            const fullPrompt = PromptBuilder_1.PromptBuilder.build(agent);
+            const fullPrompt = await PromptBuilder_1.PromptBuilder.buildWithReferences(agent, this.storageService);
             const adapterOverride = ConfigManager_1.ConfigManager.defaultAdapter || undefined;
             const adapter = this.ideDetection.getActiveAdapter(adapterOverride);
             const preferredProvider = providerId || ConfigManager_1.ConfigManager.selectedProvider || undefined;
@@ -67,9 +103,18 @@ class AgentService {
             return result;
         }
         catch (err) {
-            const message = `Failed to run "${agent.name}": ${err?.message || String(err)}`;
+            const message = err instanceof PromptBuilder_1.MissingReferenceError
+                ? err.message
+                : `Failed to run "${agent.name}": ${err?.message || String(err)}`;
             Logger_1.Logger.error('AgentService', message);
             onStatus?.('failed', message);
+            if (err instanceof PromptBuilder_1.MissingReferenceError && typeof vscode.window?.showErrorMessage === 'function') {
+                void vscode.window.showErrorMessage(message, 'Refresh Agents').then(choice => {
+                    if (choice === 'Refresh Agents') {
+                        void vscode.commands.executeCommand('aiAgentHub.refreshAgents');
+                    }
+                });
+            }
             return { status: 'failed', message, ide: currentIde, providerId, agentId };
         }
         finally {

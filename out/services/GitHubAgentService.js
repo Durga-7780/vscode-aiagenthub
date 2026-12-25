@@ -39,6 +39,7 @@ const http = __importStar(require("http"));
 const path = __importStar(require("path"));
 const url_1 = require("url");
 const AgentLoader_1 = require("../core/agent/AgentLoader");
+const Logger_1 = require("./Logger");
 class GitHubAgentService {
     static REQUEST_TIMEOUT_MS = 12000;
     static MAX_REDIRECTS = 5;
@@ -156,19 +157,21 @@ class GitHubAgentService {
                 ]
                 : [
                     {
-                        manifestUrl: `${repoRootUrl}/ai-agent-prompts/agents.json`,
-                        manifestBaseUrl: `${repoRootUrl}/ai-agent-prompts`,
-                        repoRootUrl
-                    },
-                    {
                         manifestUrl: `${repoRootUrl}/agents.json`,
                         manifestBaseUrl: repoRootUrl,
                         repoRootUrl
+                    },
+                    {
+                        manifestUrl: `${repoRootUrl}/ai-agent-prompts/agents.json`,
+                        manifestBaseUrl: `${repoRootUrl}/ai-agent-prompts`,
+                        repoRootUrl
                     }
                 ];
-            // 1. Try central manifest candidates (ai-agent-prompts/agents.json and root agents.json)
+            Logger_1.Logger.info('GitHubAgentService', `Repository URL="${parsed.originalUrl}" branch="${branch}" subPath="${subPath || '/'}"`);
+            // 1. Try central manifest candidates (root agents.json first, then ai-agent-prompts/agents.json)
             for (const candidate of manifestCandidates) {
                 try {
+                    Logger_1.Logger.info('GitHubAgentService', `Checking manifest URL="${candidate.manifestUrl}"`);
                     attempts.push(`manifest: ${candidate.manifestUrl}`);
                     return await this.loadFromManifestUrl(parsed.originalUrl, candidate.manifestUrl, candidate.manifestBaseUrl, branch, candidate.repoRootUrl);
                 }
@@ -277,6 +280,7 @@ class GitHubAgentService {
             try {
                 const cleanPromptPath = path.posix.normalize(entry.promptPath);
                 const promptUrl = this.resolveManifestAssetUrl(cleanPromptPath, normalizedBase, repoRootUrl);
+                Logger_1.Logger.info('GitHubAgentService', `Agent "${entry.id}" | repo="${originalUrl}" | branch="${branch || 'unknown'}" | manifest="${manifestUrl}" | promptPath="${entry.promptPath}" | finalUrl="${promptUrl}"`);
                 let instructions;
                 try {
                     instructions = await this.httpGetText(promptUrl);
@@ -287,13 +291,18 @@ class GitHubAgentService {
                 if (!instructions || !instructions.trim()) {
                     throw new Error(`Prompt file "${cleanPromptPath}" for agent "${entry.id}" is empty.`);
                 }
-                // Fetch optional supportingFiles using repository-relative paths
+                // Fetch optional supportingFiles using repository-relative paths.
+                // `agents.json` is the single source of truth for file dependencies.
+                const declaredSupportingFiles = [];
                 const supportingFiles = [];
                 if (Array.isArray(entry.supportingFiles)) {
                     for (const sf of entry.supportingFiles) {
                         const rawRelPath = typeof sf === 'string'
                             ? sf
                             : (sf && typeof sf === 'object' ? sf.path : '');
+                        if (typeof rawRelPath === 'string' && rawRelPath.trim()) {
+                            declaredSupportingFiles.push(rawRelPath.trim());
+                        }
                         if (!AgentLoader_1.AgentLoader.isSafeRelativePath(rawRelPath)) {
                             const sfErr = `Agent "${entry.id}": rejected unsafe or invalid supporting file path "${String(rawRelPath)}".`;
                             skippedErrors.push(sfErr);
@@ -302,6 +311,7 @@ class GitHubAgentService {
                         }
                         const cleanRel = path.posix.normalize(rawRelPath.trim());
                         const sfUrl = this.resolveManifestAssetUrl(cleanRel, normalizedBase, repoRootUrl);
+                        Logger_1.Logger.info('GitHubAgentService', `Supporting file for "${entry.id}" | path="${rawRelPath}" | finalUrl="${sfUrl}"`);
                         try {
                             const content = await this.httpGetText(sfUrl);
                             supportingFiles.push({ path: cleanRel, content });
@@ -325,6 +335,7 @@ class GitHubAgentService {
                     tags: entry.tags,
                     enabled: true,
                     instructions,
+                    declaredSupportingFiles,
                     supportingFiles: supportingFiles.length > 0 ? supportingFiles : undefined,
                     tools: entry.tools,
                     capabilities: entry.capabilities,
@@ -700,10 +711,16 @@ class GitHubAgentService {
                 return;
             }
             const client = urlObj.protocol === 'http:' ? http : https;
+            // Bypass raw.githubusercontent.com CDN cache so Refresh always fetches the latest pushed files
+            if (urlObj.hostname.toLowerCase() === 'raw.githubusercontent.com' && !urlObj.searchParams.has('_ts')) {
+                urlObj.searchParams.set('_ts', String(Date.now()));
+            }
             const req = client.get(urlObj, {
                 headers: {
                     'User-Agent': 'ai-agent-hub-vscode-extension/0.0.1',
-                    'Accept': 'application/json, text/plain, */*'
+                    'Accept': 'application/json, text/plain, */*',
+                    'Cache-Control': 'no-cache',
+                    'Pragma': 'no-cache'
                 }
             }, (res) => {
                 const status = res.statusCode || 0;

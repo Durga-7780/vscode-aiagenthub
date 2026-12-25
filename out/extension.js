@@ -45,6 +45,8 @@ const IdeDetectionService_1 = require("./services/IdeDetectionService");
 const AgentService_1 = require("./services/AgentService");
 const AgentCacheService_1 = require("./services/AgentCacheService");
 const AgentExportService_1 = require("./services/AgentExportService");
+const AgentStorageService_1 = require("./services/AgentStorageService");
+const GitHubAgentService_1 = require("./services/GitHubAgentService");
 const Logger_1 = require("./services/Logger");
 const AgentTreeProvider_1 = require("./ui/AgentTreeProvider");
 const AgentPanel_1 = require("./ui/AgentPanel");
@@ -58,7 +60,18 @@ async function activate(context) {
     const registry = new AgentRegistry_1.AgentRegistry(eventBus);
     const agentLoader = new AgentLoader_1.AgentLoader(registry);
     const ideDetectionService = new IdeDetectionService_1.IdeDetectionService();
-    const agentService = new AgentService_1.AgentService(registry, ideDetectionService, eventBus);
+    const agentsDirectoryUri = vscode.Uri.joinPath(context.extensionUri, 'agents');
+    const storageService = new AgentStorageService_1.AgentStorageService(context.extensionUri.fsPath);
+    try {
+        await storageService.ensureInitialized();
+        Logger_1.Logger.info('Extension', `Extension root agents storage ready: ${agentsDirectoryUri.fsPath}`);
+    }
+    catch (err) {
+        const msg = err?.message || String(err);
+        Logger_1.Logger.error('Extension', msg);
+        vscode.window.showErrorMessage(msg);
+    }
+    const agentService = new AgentService_1.AgentService(registry, ideDetectionService, eventBus, storageService);
     const cacheService = new AgentCacheService_1.AgentCacheService(context.globalState);
     const exportService = new AgentExportService_1.AgentExportService();
     const treeProvider = new AgentTreeProvider_1.AgentTreeProvider(registry);
@@ -77,7 +90,7 @@ async function activate(context) {
             agentLoader.loadFromDirectory(path.join(context.extensionPath, 'agents', 'examples'))
         ]);
     };
-    const openDashboard = () => AgentPanel_1.AgentPanel.createOrShow(context.extensionUri, registry, ideDetectionService, agentService, cacheService, () => treeProvider.refresh());
+    const openDashboard = () => AgentPanel_1.AgentPanel.createOrShow(context.extensionUri, registry, ideDetectionService, agentService, cacheService, () => treeProvider.refresh(), storageService);
     // Register Commands FIRST so an unavailable optional IDE API never prevents command registration
     context.subscriptions.push(vscode.commands.registerCommand('aiAgentHub.open', () => {
         openDashboard();
@@ -184,9 +197,58 @@ async function activate(context) {
     catch (err) {
         console.warn(`Adapter ${activeAdapter.id} activation failed (continuing):`, err?.message || err);
     }
-    // Load cached agents immediately if available, else bundled local agents
+    // Startup recovery: check `<EXTENSION_ROOT>/agents/agents.json` (may be replaced on extension upgrades).
     const cached = cacheService.get();
-    if (cached && cached.agents.length > 0) {
+    const hasRootManifest = await storageService.hasSyncedManifest();
+    const configuredRepo = ConfigManager_1.ConfigManager.githubSource;
+    if (hasRootManifest && cached && cached.agents.length > 0) {
+        registry.replaceAll(cached.agents);
+        treeProvider.refresh();
+    }
+    else if (configuredRepo) {
+        // Attempt safe background re-sync into `<EXTENSION_ROOT>/agents/` without blocking activation
+        setTimeout(() => {
+            const ghService = new GitHubAgentService_1.GitHubAgentService();
+            ghService.fetchAgents(configuredRepo)
+                .then(async (result) => {
+                if (result.agents.length === 0) {
+                    throw new Error('No valid agents were returned from GitHub.');
+                }
+                await storageService.syncFromFetchResult(result);
+                await cacheService.save(result.agents, result.sourceUrl, {
+                    schemaVersion: result.schemaVersion,
+                    resolvedMode: result.resolvedMode,
+                    resolvedBranch: result.resolvedBranch,
+                    resolvedLocation: result.resolvedLocation,
+                    manifest: result.manifest
+                });
+                registry.replaceAll(result.agents);
+                treeProvider.refresh();
+                await AgentPanel_1.AgentPanel.refreshState();
+                Logger_1.Logger.info('Extension', `Startup recovery synced ${result.agents.length} agent(s) into "${storageService.getManagedAgentsRoot()}"`);
+            })
+                .catch(async (err) => {
+                const msg = err?.message || String(err);
+                Logger_1.Logger.warn('Extension', `Startup recovery sync from GitHub failed: ${msg}`);
+                if (cached && cached.agents.length > 0) {
+                    registry.replaceAll(cached.agents);
+                    treeProvider.refresh();
+                    void AgentPanel_1.AgentPanel.refreshState();
+                }
+                else {
+                    await loadLocalAgents();
+                    treeProvider.refresh();
+                    void AgentPanel_1.AgentPanel.refreshState();
+                    void vscode.window.showWarningMessage(`AI Agent Hub could not restore agents from GitHub (${msg}).`, 'Refresh Agents').then(choice => {
+                        if (choice === 'Refresh Agents') {
+                            void vscode.commands.executeCommand('aiAgentHub.refreshAgents');
+                        }
+                    });
+                }
+            });
+        }, 0);
+    }
+    else if (cached && cached.agents.length > 0) {
         registry.replaceAll(cached.agents);
         treeProvider.refresh();
     }

@@ -1,9 +1,11 @@
+import * as vscode from 'vscode';
 import { AgentRegistry } from '../core/agent/AgentRegistry';
 import { IdeDetectionService } from './IdeDetectionService';
 import { EventBus } from '../core/events/EventBus';
 import { ConfigManager } from '../core/config/ConfigManager';
 import { ChatProviderId, ExecutionResult, ExecutionStatus } from '../core/agent/AgentDefinition';
-import { PromptBuilder } from './PromptBuilder';
+import { MissingReferenceError, PromptBuilder } from './PromptBuilder';
+import { AgentStorageService } from './AgentStorageService';
 import { Logger } from './Logger';
 
 export class AgentService {
@@ -13,7 +15,8 @@ export class AgentService {
     constructor(
         private registry: AgentRegistry,
         private ideDetection: IdeDetectionService,
-        private eventBus: EventBus
+        private eventBus: EventBus,
+        private storageService?: AgentStorageService
     ) {}
 
     /**
@@ -55,10 +58,10 @@ export class AgentService {
         this.isAnyExecutionRunning = true;
 
         try {
-            onStatus?.('preparing', `Preparing prompt for "${agent.name}"...`);
+            onStatus?.('preparing', `Preparing prompt and resolving references for "${agent.name}"...`);
             this.eventBus.emit('agentSelected', agentId);
 
-            const fullPrompt = PromptBuilder.build(agent);
+            const fullPrompt = await PromptBuilder.buildWithReferences(agent, this.storageService);
             const adapterOverride = ConfigManager.defaultAdapter || undefined;
             const adapter = this.ideDetection.getActiveAdapter(adapterOverride);
             const preferredProvider = providerId || ConfigManager.selectedProvider || undefined;
@@ -84,9 +87,18 @@ export class AgentService {
 
             return result;
         } catch (err: any) {
-            const message = `Failed to run "${agent.name}": ${err?.message || String(err)}`;
+            const message = err instanceof MissingReferenceError
+                ? err.message
+                : `Failed to run "${agent.name}": ${err?.message || String(err)}`;
             Logger.error('AgentService', message);
             onStatus?.('failed', message);
+            if (err instanceof MissingReferenceError && typeof vscode.window?.showErrorMessage === 'function') {
+                void vscode.window.showErrorMessage(message, 'Refresh Agents').then(choice => {
+                    if (choice === 'Refresh Agents') {
+                        void vscode.commands.executeCommand('aiAgentHub.refreshAgents');
+                    }
+                });
+            }
             return { status: 'failed', message, ide: currentIde, providerId, agentId };
         } finally {
             this.inFlightAgents.delete(agentId);

@@ -7,6 +7,7 @@ import { AgentService } from '../services/AgentService';
 import { GitHubAgentService } from '../services/GitHubAgentService';
 import { AgentCacheService } from '../services/AgentCacheService';
 import { AgentExportService } from '../services/AgentExportService';
+import { AgentStorageService } from '../services/AgentStorageService';
 import { Logger } from '../services/Logger';
 import { AgentDefinition, ChatProviderId, ChatProviderInfo, ExecutionStatus } from '../core/agent/AgentDefinition';
 
@@ -26,7 +27,8 @@ export class AgentPanel {
         private readonly cacheService: AgentCacheService,
         private readonly githubAgentService: GitHubAgentService = new GitHubAgentService(),
         private readonly exportService: AgentExportService = new AgentExportService(),
-        private readonly onAgentsUpdated?: () => void
+        private readonly onAgentsUpdated?: () => void,
+        private readonly storageService?: AgentStorageService
     ) {
         this._panel = panel;
 
@@ -85,7 +87,8 @@ export class AgentPanel {
         ideDetection: IdeDetectionService,
         agentService: AgentService,
         cacheService: AgentCacheService,
-        onAgentsUpdated?: () => void
+        onAgentsUpdated?: () => void,
+        storageService?: AgentStorageService
     ): AgentPanel {
         const column = vscode.window.activeTextEditor
             ? vscode.window.activeTextEditor.viewColumn
@@ -117,7 +120,8 @@ export class AgentPanel {
             cacheService,
             new GitHubAgentService(),
             new AgentExportService(),
-            onAgentsUpdated
+            onAgentsUpdated,
+            storageService
         );
         return AgentPanel.currentPanel;
     }
@@ -319,6 +323,15 @@ export class AgentPanel {
                     ? `All discovered agents failed validation: ${result.skippedErrors.join('; ')}`
                     : `No valid agents were found at ${result.resolvedLocation}.`;
                 throw new Error(reason);
+            }
+
+            // Atomically sync downloaded files into `<EXTENSION_ROOT>/agents/` (never globalStorage fallback)
+            if (this.storageService) {
+                const syncResult = await this.storageService.syncFromFetchResult(result);
+                Logger.info(
+                    'AgentPanel',
+                    `Extension root agents synced: ${syncResult.writtenFiles} file(s) at ${syncResult.managedRoot} (removedStale=${syncResult.removedStaleFiles})`
+                );
             }
 
             await ConfigManager.setGithubSource(result.sourceUrl);
